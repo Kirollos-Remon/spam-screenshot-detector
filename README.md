@@ -2,187 +2,109 @@
 
 ## 1. Project Overview
 
-Spam Screenshot Detector is an AI-based project designed to detect spam messages directly from screenshots.
+Spam Screenshot Detector is an AI-based project that detects spam messages directly from screenshots.
 
-Instead of manually copying and pasting a message, users can upload a screenshot, and the system will extract its text using OCR and classify it as either Spam or Ham using a Machine Learning model.
+Instead of copying and pasting a message, the user uploads a screenshot. The system extracts the text with OCR, cleans it, and classifies it as **Spam** or **Ham** using a Machine Learning model, with a confidence score and the most influential words.
 
----
+```text
+Screenshot -> OpenCV preprocessing -> OCR (Tesseract) -> Text cleaning -> TF-IDF + Model -> Spam / Ham + Confidence
+```
 
-## 2. Project Structure
+**Demo:** _(add the Streamlit Cloud link here if deployed)_
+
+## 2. Dataset
+
+UCI SMS Spam Collection: _(add the link here)_
+
+## 3. Project Structure
 
 ```text
 spam-screenshot-detector/
 │
-├── app.py
-├── ocr.py
-├── requirements.txt
-├── packages.txt
+├── app.py                  # Streamlit app (Person B)
+├── ocr.py                  # OCR: extract_text(image) (Person B)
+├── requirements.txt        # (Person B)
+├── packages.txt            # tesseract-ocr (Person B)
 │
-├── sample_images/
+├── sample_images/          # test screenshots + CSV ground truth (Person B)
 │
 ├── notebooks/
-│   └── spam_detection.ipynb
+│   └── spam_detection.ipynb   # (Person A)
 │
 ├── model/
 │   ├── __init__.py
-│   ├── preprocess.py
-│   ├── predict.py
-│   └── spam_model.pkl
+│   ├── preprocess.py       # clean_text(text) (Person A)
+│   ├── predict.py          # inference(text) (Person A)
+│   └── spam_model.pkl      # exported Pipeline (Person A)
 │
 ├── README.md
+├── README_NLP.md           # Person A steps (lives on feature/nlp)
+├── README_OCR_APP.md       # Person B steps (lives on feature/ocr-app)
 ├── CONTRIBUTIONS.md
 └── .gitignore
 ```
 
----
-
-## 3. Team Responsibilities
-
-The project is divided into two main parts:
+## 4. Team Responsibilities
 
 ### Abdallah Roshdy — NLP & Machine Learning
-
-Responsible for:
-- Dataset exploration.
-- Text preprocessing.
-- Feature extraction.
-- Model training.
-- Model evaluation.
-- Saving the trained model.
-- Developing the prediction functions.
-
-Assigned Branch: `feature/nlp`
-
-See `README_NLP.md` for the assigned files and work steps.
+Dataset, EDA, text preprocessing, feature extraction, model training and evaluation, exporting the model, `clean_text` and `inference`.
+Branch: `feature/nlp`. See `README_NLP.md`.
 
 ### Kirollos Remon — OCR & Application
+Screenshots set, image preprocessing, OCR, Streamlit app, integration with the model, deployment.
+Branch: `feature/ocr-app`. See `README_OCR_APP.md`.
 
-Responsible for:
-- OCR implementation.
-- Screenshot text extraction.
-- Streamlit application development.
-- Connecting OCR with the application.
-- Integrating the NLP prediction module.
-- Testing the complete application.
+## 5. Shared Contract (names must not change)
 
-Assigned Branch: `feature/ocr-app`
+| Function | File | Input | Output |
+|----------|------|-------|--------|
+| `extract_text(image)` | `ocr.py` | PIL image | `str` (empty if no text) |
+| `clean_text(text)` | `model/preprocess.py` | `str` | `str` |
+| `inference(text)` | `model/predict.py` | `str` | `{"label": "spam"/"ham", "confidence": float, "top_words": [(word, weight), ...]}` |
 
-See `README_OCR_APP.md` for the assigned files and work steps.
+Model file: `model/spam_model.pkl` (one Pipeline: TF-IDF + model).
 
----
+## 6. Development Workflow
 
-## 4. Development Workflow
+1. `main` is the stable version. **No direct development on `main`.**
+2. Each member works only on their own branch and only on their own files.
+3. Shared files (`README.md`, `CONTRIBUTIONS.md`, `.gitignore`) are NOT edited on feature branches. They are updated once on `main` at the end.
+4. Do not rename or move files in the structure without telling the other member.
+5. New libraries: Person A sends them to Person B, who adds them to `requirements.txt` (same `scikit-learn` version for both).
+6. Until the model is ready, the app uses a temporary dummy `inference` with the same output format.
+7. When a part is ready: open a Pull Request into `main`, and the other member reviews it.
 
-Each team member works independently on their assigned branch.
+## 7. How to Run Locally
 
-### Step 1: Main Branch
-
-The `main` branch contains the main project structure and represents the stable version of the project.
-
-Direct development on `main` is not allowed.
-
-### Step 2: Independent Development
-
-Each person works on their assigned branch:
-
-- `feature/nlp`
-- `feature/ocr-app`
-
-Each member commits and pushes their changes to their own branch.
-
-### Step 3: Testing Individual Components
-
-Before integration:
-
-- Person A tests the NLP and prediction module independently.
-- Person B tests OCR and the Streamlit interface independently.
-
-### Step 4: Integration
-
-After both components are ready:
-
-- Integrate the OCR component with the NLP prediction module.
-- Connect the complete workflow.
-- Resolve any integration issues.
-
-### Step 5: Pull Requests
-
-Each member creates a Pull Request from their feature branch into `main`.
-
-The changes must be reviewed and tested before merging.
-
----
-
-## 5. Final Integration Workflow
-
-The expected application workflow is:
-
-```text
-       User Uploads Screenshot
-                 |
-                 v
-          Streamlit App
-                 |
-                 v
-             OCR Module
-                 |
-                 v
-           Extracted Text
-                 |
-                 v
-         Text Preprocessing
-                 |
-                 v
-          ML Classification
-                 |
-                 v
-           Prediction Result
-                 |
-                 v
-          Display to User
+```bash
+git clone https://github.com/Kirollos-Remon/spam-screenshot-detector
+cd spam-screenshot-detector
+pip install -r requirements.txt
+# Install Tesseract OCR on your machine (Windows installer / apt install tesseract-ocr)
+streamlit run app.py
 ```
 
-The final application should allow users to upload screenshots and receive a Spam or Ham classification result.
+## 8. Final Project Checklist
 
----
+- [ ] Notebook runs from the first cell to the last without errors, with the 7 sections in order.
+- [ ] Model is evaluated with Precision, Recall, F1 and Confusion Matrix, with justification.
+- [ ] `spam_model.pkl`, `preprocess.py` and `predict.py` are ready and tested.
+- [ ] OCR works on 30 to 50 screenshots and its quality is measured.
+- [ ] Streamlit app works (upload, editable text, result, confidence, top words).
+- [ ] OCR and the model are integrated and tested together.
+- [ ] Model accuracy on original text vs text after OCR is compared and explained.
+- [ ] `requirements.txt` and `packages.txt` (`tesseract-ocr`) are correct.
+- [ ] Screenshots in the repo contain no personal data.
+- [ ] Repo is public, README is complete, `CONTRIBUTIONS.md` is filled.
+- [ ] (Bonus) App is deployed on Streamlit Cloud and the link is in the README.
+- [ ] All completed work is merged into `main`.
 
-## 6. Final Project Checklist
+## 9. Final Stage
 
-Before considering the project complete, we need to ensure:
-
-- [ ] Dataset exploration and preprocessing are completed.
-- [ ] Machine Learning models are trained and evaluated.
-- [ ] The final model is saved and tested.
-- [ ] OCR successfully extracts text from screenshots.
-- [ ] The Streamlit interface works correctly.
-- [ ] OCR and NLP modules are successfully integrated.
-- [ ] The complete application is tested using different screenshots.
-- [ ] Required dependencies are documented.
-- [ ] The final project structure is organized.
-- [ ] All completed changes are merged into `main`.
-
----
-
-## 7. Final Stage
-
-After completing development and integration:
-
-1. Perform final testing of the entire application.
+1. Final testing of the entire application.
 2. Fix remaining bugs and integration issues.
-3. Update all README files to reflect the actual implementation.
-4. Update project documentation.
-5. Clean up unnecessary files.
-6. Ensure the `main` branch contains the final working version.
-
----
-
-## 8. Important Notes
-
-- Always work on your assigned branch.
-- Do not push unfinished work directly to `main`.
-- Coordinate changes to shared files.
-- Keep commits organized and meaningful.
-- Communicate before changing shared interfaces or file structures.
-- Keep the project structure consistent across branches.
+3. Fill `README.md` (demo link, dataset link) and `CONTRIBUTIONS.md`.
+4. Clean up unnecessary files.
+5. Make sure `main` contains the final working version.
 
 **Project Goal:** Build a complete AI-powered system that detects spam messages directly from screenshots using OCR and Machine Learning.
