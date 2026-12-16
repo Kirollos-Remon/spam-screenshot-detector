@@ -1,8 +1,10 @@
 # Abdallah Roshdy — NLP & Machine Learning
 
+**Work Branch:** `feature/nlp`  (never work directly on `main`)
+
 ## 1. Assigned File Structure
 
-You are responsible for the following files:
+You are responsible for the following files (and only these):
 
 ```text
 notebooks/
@@ -15,54 +17,86 @@ model/
 └── spam_model.pkl
 ```
 
-## 2. Work Steps
+> Do NOT edit `README.md`, `CONTRIBUTIONS.md`, or `.gitignore` on this branch. These are shared files and will be updated once on `main` at the end.
 
-Follow these steps in order:
+## 2. The Contract (names must NOT change)
 
-**Step 1: Dataset Exploration**
-- Load the dataset.
-- Understand the dataset structure.
-- Check missing values and duplicates.
-- Explore Spam and Ham distribution.
+Person B's `app.py` imports these directly. Any rename breaks the app.
 
-**Step 2: Data Preprocessing**
-- Clean the text data.
-- Handle unnecessary characters.
-- Apply suitable text preprocessing techniques.
+| File | Function | Input | Output |
+|------|----------|-------|--------|
+| `model/preprocess.py` | `clean_text(text)` | `str` | `str` (cleaned text) |
+| `model/predict.py` | `inference(text)` | `str` | `dict` (see below) |
 
-**Step 3: Feature Extraction**
-- Convert text into numerical features.
-- Apply suitable text vectorization techniques.
+```python
+{
+    "label": "spam" | "ham",          # lowercase, exactly
+    "confidence": 0.0 - 1.0,          # float
+    "top_words": [("free", 2.3), ...] # words that influenced the decision (may be empty)
+}
+```
 
-**Step 4: Model Training**
-- Train suitable Machine Learning models.
-- Compare their performance.
-- Select the best-performing model.
+- The model file is `model/spam_model.pkl`.
+- It must be a **single Pipeline** (TF-IDF + model) saved with `joblib`, so preprocessing is applied the same way in the app.
+- `clean_text` is the ONLY cleaning function. Use it in the notebook and in `predict.py`.
 
-**Step 5: Model Evaluation**
-- Evaluate the selected model.
-- Use Accuracy, Precision, Recall, F1-Score, and Confusion Matrix.
+## 3. Notebook Sections (in this exact order)
 
-**Step 6: Save the Model**
-- Save the trained model in `model/spam_model.pkl`.
-- Save any additional required files, such as the vectorizer.
+1. Importing modules
+2. Loading data
+3. Analysis and Visualization
+4. Preprocessing
+5. Model building
+6. Evaluation
+7. Exporting the model
 
-**Step 7: Implement Preprocessing Functions**
-- Move reusable preprocessing code into `model/preprocess.py`.
+## 4. Work Steps
 
-**Step 8: Implement Prediction Function**
-- Create the prediction logic in `model/predict.py`.
-- Make it accept text as input and return the predicted class.
+**Step 1: Importing & Loading Data**
+- Dataset: UCI SMS Spam Collection (UCI or Kaggle).
+- Check shape, columns, missing values, and duplicates. **Remove duplicates.**
 
-**Step 9: Testing**
-- Test the complete prediction pipeline using new messages.
-- Ensure that the saved model works independently of the notebook.
+**Step 2: Analysis & Visualization (EDA)**
+- Class distribution (the data is imbalanced: this is why Accuracy alone is not enough).
+- Message length: spam vs ham.
+- Most frequent words per class (bar chart or word cloud).
+- Print sample messages from each class.
 
-## 3. Final Deliverables
+**Step 3: Preprocessing**
+- Lowercase, remove punctuation and extra spaces.
+- **Replace** URLs and long numbers with fixed tokens (`URL`, `NUMBER`) instead of deleting them. They are strong spam signals.
+- Try stopwords removal and stemming/lemmatization, with and without, and compare.
+- Stratified train/test split (80/20). Do not touch the test set until evaluation.
 
-- Completed `spam_detection.ipynb`.
-- `preprocess.py`.
-- `predict.py`.
-- Trained model and required supporting files.
+**Step 4: Feature Extraction**
+- TF-IDF. Try unigrams, then unigrams + bigrams.
+- Explain in the notebook why TF-IDF is better than simple counting.
 
-**Work Branch:** `feature/nlp`
+**Step 5: Model Building**
+- Baseline: Naive Bayes.
+- Also try Logistic Regression and SVM with `class_weight`.
+- Hyperparameter tuning with GridSearch + Stratified Cross-Validation, on the train set only.
+- Build everything as one `Pipeline` and **fit on train only** (prevents data leakage).
+- Optional: fine-tune DistilBERT and compare with the baseline.
+
+**Step 6: Evaluation (on the test set)**
+- Precision, Recall, F1, Confusion Matrix (and Accuracy for reference).
+- Write a short paragraph justifying the metrics: a model that always says "ham" gets about 87% accuracy and is useless.
+- Error analysis: print the misclassified messages and explain why.
+
+**Step 7: Export & Scripts**
+- Save the whole Pipeline: `joblib.dump(pipeline, "model/spam_model.pkl")`.
+- Move the cleaning code into `model/preprocess.py` as `clean_text`.
+- Implement `inference(text)` in `model/predict.py`, returning the dict above (including `top_words` from model coefficients).
+- Test that it works on its own, outside the notebook, with new messages.
+
+## 5. Dependencies
+
+Send Person B the list of libraries you use (for example `scikit-learn`, `joblib`, `pandas`, `nltk`). Person B adds them to `requirements.txt`. Use the **same `scikit-learn` version** on both sides so the `.pkl` loads correctly.
+
+## 6. Final Deliverables
+
+- Completed `spam_detection.ipynb` that runs from the first cell to the last without errors.
+- `preprocess.py` and `predict.py`.
+- `spam_model.pkl`.
+- Your contribution written in `CONTRIBUTIONS.md` (at the end).
