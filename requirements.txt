@@ -1,0 +1,10 @@
+streamlit
+scikit-learn==1.10.0
+joblib==1.6.0
+nltk
+contractions
+emoji
+opencv-python-headless
+pytesseract
+pillow
+numpy
