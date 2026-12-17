@@ -5,6 +5,9 @@ import emoji
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
 from nltk.tokenize import word_tokenize
+import nltk
+for pkg in ("punkt_tab", "stopwords", "wordnet"):
+    nltk.download(pkg, quiet=True)
 
 _NEGATIONS = {"not", "no", "nor", "never"}
 _STOP_WORDS = set(stopwords.words("english")) - _NEGATIONS
