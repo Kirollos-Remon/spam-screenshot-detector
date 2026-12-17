@@ -1,33 +1,61 @@
-import streamlit as st
 import hashlib
+import html
+import io
+import textwrap
+
+import streamlit as st
 from PIL import Image
 
 from ocr import extract_text
 from model.predict import inference
 
 
-# ==========================================
-# PAGE CONFIG
-# ==========================================
-
 st.set_page_config(
     page_title="SpamGuard Dashboard",
     page_icon="🛡️",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 
-# ==========================================
-# SESSION STATE
-# ==========================================
+def render(markup: str) -> None:
+    lines = [line.strip() for line in textwrap.dedent(markup).splitlines()]
+    st.markdown("\n".join(line for line in lines if line), unsafe_allow_html=True)
+
+
+def card_title(title: str, subtitle: str) -> None:
+    render(f"""
+    <div class="card-title">{title}</div>
+    <div class="card-sub">{subtitle}</div>
+    """)
+
+
+def empty_state(icon: str, text: str) -> None:
+    render(f"""
+    <div class="empty">
+    <div class="empty-icon">{icon}</div>
+    <div>{text}</div>
+    </div>
+    """)
+
+
+@st.cache_resource
+def ocr_is_available() -> bool:
+    try:
+        import pytesseract
+
+        pytesseract.get_tesseract_version()
+        return True
+    except Exception:
+        return False
+
 
 defaults = {
-    "upload_version": 0,
     "current_image_id": None,
     "extracted_text": "",
+    "ocr_error": "",
     "prediction": None,
-    "total_scans": 0
+    "history": [],
 }
 
 for key, value in defaults.items():
@@ -35,626 +63,318 @@ for key, value in defaults.items():
         st.session_state[key] = value
 
 
-# ==========================================
-# DARK DASHBOARD CSS
-# ==========================================
-
-st.markdown("""
+render("""
 <style>
+.stApp { background: #0B1120; color: #E2E8F0; }
+.block-container { padding-top: 1.4rem; padding-bottom: 1.5rem; max-width: 1500px; }
 
-/* Main background */
+header[data-testid="stHeader"] { background: transparent; }
+.stAppDeployButton, #MainMenu, footer { display: none !important; }
 
-.stApp {
-    background: #0B1120;
-    color: #E2E8F0;
+[data-testid="stSidebar"] { background: #0F172A; border-right: 1px solid #1E293B; }
+
+h1, h2, h3, h4 { color: #F8FAFC !important; }
+p, label, span { color: #CBD5E1; }
+
+.brand { font-size: 24px; font-weight: 800; color: #F8FAFC; }
+.brand-sub { font-size: 11px; color: #64748B; letter-spacing: 1px; margin-top: 4px; }
+.side-title { font-size: 11px; letter-spacing: 1.5px; color: #64748B; margin: 22px 0 10px 0; font-weight: 700; }
+.step { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; font-size: 13px; color: #CBD5E1; }
+.step-num { background: #1E3A8A; color: #BFDBFE; border-radius: 50%; min-width: 22px; height: 22px;
+            display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.status { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; color: #CBD5E1; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot.ok { background: #4ADE80; box-shadow: 0 0 8px #4ADE80; }
+.dot.bad { background: #FB7185; box-shadow: 0 0 8px #FB7185; }
+
+.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.page-title { font-size: 26px; font-weight: 800; color: #F8FAFC; }
+.page-sub { color: #8493A8; font-size: 13px; margin-top: 2px; }
+.badge { padding: 6px 13px; border-radius: 20px; font-size: 12px; font-weight: 700; border: 1px solid; }
+.badge.ok { background: #12352D; color: #4ADE80; border-color: #216348; }
+.badge.bad { background: #351C29; color: #FB7185; border-color: #80354A; }
+
+.metric { background: #151F31; border: 1px solid #26364D; border-radius: 12px; padding: 12px 16px; }
+.metric-label { color: #8FA1B8; font-size: 11px; letter-spacing: 1px; font-weight: 600; }
+.metric-value { color: #F8FAFC; font-size: 24px; font-weight: 800; margin-top: 2px; }
+.metric-value.spam { color: #FB7185; }
+.metric-value.ham { color: #4ADE80; }
+
+[class*="st-key-card_"] {
+    background: #151F31 !important;
+    border: 1px solid #26364D !important;
+    border-radius: 14px !important;
+    padding: 10px 6px !important;
+    min-height: 600px;
 }
+.card-title { color: #F1F5F9; font-size: 16px; font-weight: 700; }
+.card-sub { color: #8191A8; font-size: 12px; margin: 2px 0 10px 0; }
 
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1500px;
-}
+.empty { text-align: center; color: #64748B; font-size: 14px; padding: 46px 10px; border: 1px dashed #2B3C55;
+         border-radius: 12px; }
+.empty-icon { font-size: 30px; margin-bottom: 8px; }
 
-/* Sidebar */
+[data-testid="stFileUploader"] section { background: #101B2C; border: 1px dashed #3B5271; border-radius: 12px; }
+[data-testid="stImage"] img { max-height: 400px; object-fit: contain; border-radius: 10px; }
+[data-testid="stCaptionContainer"] { overflow: hidden; text-overflow: ellipsis; }
+.stTextArea textarea { background: #101B2C !important; color: #E2E8F0 !important;
+                       border: 1px solid #344763 !important; border-radius: 10px !important; }
+.stButton > button { border-radius: 10px; min-height: 42px; font-weight: 700; }
+.stButton > button[kind="primary"] { background: #2563EB; border: none; color: white; }
+.stButton > button[kind="primary"]:hover { background: #1D4ED8; color: white; }
+.stButton > button[kind="secondary"] { background: #1B2840; border: 1px solid #2F4363; color: #CBD5E1; }
 
-[data-testid="stSidebar"] {
-    background: #111827;
-    border-right: 1px solid #263247;
-}
+.verdict { display: flex; justify-content: space-between; align-items: center; gap: 18px;
+           border-radius: 12px; padding: 16px 20px; margin-top: 12px; }
+.verdict.spam { background: #351C29; border: 1px solid #80354A; }
+.verdict.ham { background: #12352D; border: 1px solid #216348; }
+.verdict-title { font-size: 22px; font-weight: 800; }
+.verdict.spam .verdict-title { color: #FB7185; }
+.verdict.ham .verdict-title { color: #4ADE80; }
+.verdict-text { margin-top: 4px; font-size: 13px; }
+.verdict.spam .verdict-text { color: #FCA5A5; }
+.verdict.ham .verdict-text { color: #86EFAC; }
+.v-conf { min-width: 150px; text-align: right; }
+.conf-value { font-size: 28px; font-weight: 800; color: #F8FAFC; }
+.conf-note { color: #94A3B8; font-size: 11px; }
+.bar { background: #0B1120; border-radius: 8px; height: 9px; overflow: hidden; margin: 6px 0 4px 0; }
+.bar-fill { height: 100%; border-radius: 8px; }
+.bar-fill.spam { background: linear-gradient(90deg, #BE3455, #FB7185); }
+.bar-fill.ham { background: linear-gradient(90deg, #16A34A, #4ADE80); }
 
-[data-testid="stSidebar"] * {
-    color: #CBD5E1;
-}
+.words-label { color: #64748B; font-size: 11px; letter-spacing: 1px; font-weight: 700; margin: 12px 0 4px 0; }
+.tag { display: inline-block; background: #202F46; border: 1px solid #344763; color: #BBD4F8;
+       padding: 5px 10px; border-radius: 8px; margin: 3px 5px 3px 0; font-size: 12px; }
 
-/* Hide default header */
-
-header {
-    background: transparent;
-}
-
-/* Typography */
-
-h1, h2, h3 {
-    color: #F8FAFC !important;
-}
-
-p, label {
-    color: #94A3B8;
-}
-
-/* Dashboard header */
-
-.dashboard-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 0 25px 0;
-}
-
-.dashboard-title {
-    font-size: 30px;
-    font-weight: 750;
-    color: #F8FAFC;
-}
-
-.dashboard-subtitle {
-    color: #8493A8;
-    font-size: 14px;
-    margin-top: 5px;
-}
-
-.status-badge {
-    display: inline-block;
-    background: #12352D;
-    color: #4ADE80;
-    border: 1px solid #216348;
-    padding: 7px 14px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-/* Metric cards */
-
-.metric-card {
-    background: #151F31;
-    border: 1px solid #26364D;
-    border-radius: 14px;
-    padding: 20px;
-    min-height: 125px;
-}
-
-.metric-label {
-    color: #8FA1B8;
-    font-size: 13px;
-    margin-bottom: 12px;
-}
-
-.metric-value {
-    color: #F8FAFC;
-    font-size: 27px;
-    font-weight: 750;
-}
-
-.metric-description {
-    color: #64748B;
-    font-size: 12px;
-    margin-top: 7px;
-}
-
-/* Panels */
-
-.panel {
-    background: #151F31;
-    border: 1px solid #26364D;
-    border-radius: 14px;
-    padding: 22px;
-    margin-bottom: 15px;
-}
-
-.panel-title {
-    color: #F1F5F9;
-    font-size: 17px;
-    font-weight: 700;
-    margin-bottom: 5px;
-}
-
-.panel-subtitle {
-    color: #8191A8;
-    font-size: 12px;
-    margin-bottom: 18px;
-}
-
-/* Result cards */
-
-.spam-result {
-    background: #351C29;
-    border: 1px solid #80354A;
-    border-radius: 14px;
-    padding: 24px;
-}
-
-.ham-result {
-    background: #12352D;
-    border: 1px solid #216348;
-    border-radius: 14px;
-    padding: 24px;
-}
-
-.spam-result h2 {
-    color: #FB7185 !important;
-    font-size: 23px;
-}
-
-.ham-result h2 {
-    color: #4ADE80 !important;
-    font-size: 23px;
-}
-
-/* Important words */
-
-.word-tag {
-    display: inline-block;
-    background: #202F46;
-    border: 1px solid #344763;
-    color: #BBD4F8;
-    padding: 7px 12px;
-    border-radius: 7px;
-    margin: 4px;
-    font-size: 13px;
-}
-
-/* Buttons */
-
-.stButton > button {
-    background: #2563EB;
-    color: white;
-    border: none;
-    border-radius: 9px;
-    min-height: 43px;
-    font-weight: 600;
-}
-
-.stButton > button:hover {
-    background: #1D4ED8;
-    color: white;
-    border: none;
-}
-
-/* Upload */
-
-[data-testid="stFileUploader"] {
-    background: #111D30;
-    border: 1px dashed #3B5271;
-    border-radius: 12px;
-    padding: 15px;
-}
-
-/* Text area */
-
-.stTextArea textarea {
-    background: #101B2C !important;
-    color: #E2E8F0 !important;
-    border: 1px solid #344763 !important;
-    border-radius: 9px !important;
-}
-
-/* Divider */
-
-hr {
-    border-color: #26364D;
-}
-
-/* Footer */
-
-.footer {
-    text-align: center;
-    color: #64748B;
-    font-size: 12px;
-    padding: 25px;
-}
-
+.hitem { background: #151F31; border: 1px solid #26364D; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.hrow { display: flex; justify-content: space-between; align-items: center; }
+.hconf { color: #94A3B8; font-size: 12px; font-weight: 600; }
+.hsnip { color: #94A3B8; font-size: 12px; margin-top: 6px; line-height: 1.4; }
+.pill { padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+.pill.spam { background: #351C29; color: #FB7185; }
+.pill.ham { background: #12352D; color: #4ADE80; }
 </style>
-""", unsafe_allow_html=True)
+""")
 
 
-# ==========================================
-# SIDEBAR
-# ==========================================
+ocr_ok = ocr_is_available()
 
 with st.sidebar:
+    side_history = st.session_state.history
 
-    st.markdown("""
-    <div style="padding: 15px 5px 30px 5px;">
+    render("""
+    <div class="brand">🛡️ SpamGuard</div>
+    <div class="brand-sub">INTELLIGENT MESSAGE SECURITY</div>
+    <div class="side-title">SYSTEM STATUS</div>
+    """)
 
-        <div style="font-size:25px; font-weight:800; color:#F8FAFC;">
-            🛡️ SpamGuard
-        </div>
+    ocr_class = "ok" if ocr_ok else "bad"
+    ocr_label = "OCR engine ready" if ocr_ok else "OCR engine not found"
+    render(f"""
+    <div class="status"><span class="dot {ocr_class}"></span>{ocr_label}</div>
+    <div class="status"><span class="dot ok"></span>ML model loaded</div>
+    <div class="side-title">RECENT SCANS ({len(side_history)})</div>
+    """)
 
-        <div style="font-size:11px; color:#64748B; margin-top:5px;">
-            INTELLIGENT MESSAGE SECURITY
-        </div>
+    if not side_history:
+        st.caption("Analyzed messages will be listed here.")
+    else:
+        items = ""
+        for item in list(reversed(side_history))[:8]:
+            snippet = html.escape(item["text"][:70]) + ("…" if len(item["text"]) > 70 else "")
+            items += (
+                f'<div class="hitem">'
+                f'<div class="hrow"><span class="pill {item["label"]}">{item["label"].upper()}</span>'
+                f'<span class="hconf">{item["confidence"] * 100:.1f}%</span></div>'
+                f'<div class="hsnip">{snippet}</div>'
+                f'</div>'
+            )
+        render(items)
 
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("### WORKSPACE")
-
-    st.markdown("🔹  Dashboard")
-
-    st.markdown("🔹  Message Analysis")
-
-    st.divider()
-
-    st.markdown("### SYSTEM STATUS")
-
-    st.markdown("""
-    <div style="
-        background:#12352D;
-        padding:12px;
-        border-radius:9px;
-        color:#4ADE80;
-        font-size:13px;
-    ">
-        ● OCR Engine Active
-        <br><br>
-        ● ML Model Loaded
-        <br><br>
-        ● System Ready
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.divider()
-
-    st.caption("SpamGuard v1.0")
-    st.caption("OCR + NLP + Machine Learning")
+        st.write("")
+        if st.button("Clear history", width="stretch"):
+            st.session_state.history = []
+            st.session_state.prediction = None
+            st.rerun()
 
 
-# ==========================================
-# HEADER
-# ==========================================
+badge_class = "ok" if ocr_ok else "bad"
+badge_text = "● SYSTEM ONLINE" if ocr_ok else "● OCR UNAVAILABLE"
 
-st.markdown("""
-<div class="dashboard-header">
-
-    <div>
-        <div class="dashboard-title">Dashboard</div>
-        <div class="dashboard-subtitle">
-            Monitor and analyze suspicious messages.
-        </div>
-    </div>
-
-    <div class="status-badge">
-        ● SYSTEM ONLINE
-    </div>
-
+render(f"""
+<div class="page-head">
+<div>
+<div class="page-title">Dashboard</div>
+<div class="page-sub">Upload a screenshot and find out if the message is spam.</div>
 </div>
-""", unsafe_allow_html=True)
+<div class="badge {badge_class}">{badge_text}</div>
+</div>
+""")
 
-
-# ==========================================
-# GET CURRENT METRICS
-# ==========================================
-
-result = st.session_state.prediction
-
-last_label = "—"
-last_confidence = "—"
-
-if result:
-    last_label = result["label"].upper()
-    last_confidence = f'{float(result["confidence"]) * 100:.2f}%'
-
-
-# ==========================================
-# OVERVIEW CARDS
-# ==========================================
-
-st.markdown("### Overview")
-
-m1, m2, m3 = st.columns(3)
-
-with m1:
-    st.markdown(f"""
-    <div class="metric-card">
-        <div class="metric-label">TOTAL ANALYZED</div>
-        <div class="metric-value">{st.session_state.total_scans}</div>
-        <div class="metric-description">Completed classifications</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-with m2:
-    st.markdown(f"""
-    <div class="metric-card">
-        <div class="metric-label">LAST DETECTION</div>
-        <div class="metric-value">{last_label}</div>
-        <div class="metric-description">Latest message classification</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-with m3:
-    st.markdown(f"""
-    <div class="metric-card">
-        <div class="metric-label">MODEL CONFIDENCE</div>
-        <div class="metric-value">{last_confidence}</div>
-        <div class="metric-description">Confidence of latest prediction</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-st.write("")
-st.divider()
-
-
-# ==========================================
-# UPLOAD SECTION
-# ==========================================
-
-st.markdown("### Message Analysis")
-
-left, right = st.columns([1, 1], gap="large")
-
-with left:
-
-    st.markdown("""
-    <div class="panel">
-
-        <div class="panel-title">Upload Screenshot</div>
-
-        <div class="panel-subtitle">
-            Upload an SMS screenshot to start the detection process.
-        </div>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    uploaded_file = st.file_uploader(
-        "Choose image",
-        type=["png", "jpg", "jpeg"],
-        key=f"uploader_{st.session_state.upload_version}"
+if not ocr_ok:
+    st.error(
+        "Tesseract OCR was not found. Install it and add it to PATH, "
+        "or set the TESSERACT_CMD environment variable."
     )
 
 
-# ==========================================
-# IMAGE PROCESSING
-# ==========================================
+history = st.session_state.history
 
-if uploaded_file is not None:
+total = len(history)
+spam_count = sum(1 for item in history if item["label"] == "spam")
+ham_count = total - spam_count
+last_conf = f'{history[-1]["confidence"] * 100:.1f}%' if history else "—"
 
-    image_bytes = uploaded_file.getvalue()
+metrics = [
+    ("TOTAL ANALYZED", total, ""),
+    ("SPAM DETECTED", spam_count, "spam"),
+    ("HAM MESSAGES", ham_count, "ham"),
+    ("LAST CONFIDENCE", last_conf, ""),
+]
 
-    image_id = hashlib.sha256(image_bytes).hexdigest()
-
-    # Reset old analysis when image changes
-
-    if image_id != st.session_state.current_image_id:
-
-        st.session_state.current_image_id = image_id
-        st.session_state.extracted_text = ""
-        st.session_state.prediction = None
-
-    image = Image.open(uploaded_file).copy()
-
-    with left:
-
-        st.image(
-            image,
-            caption=uploaded_file.name,
-            use_container_width=True
-        )
-
-        st.caption(
-            f"Image dimensions: {image.width} × {image.height}"
-        )
-
-        extract_clicked = st.button(
-            "Extract Message Text",
-            use_container_width=True,
-            type="primary"
-        )
-
-    # ======================================
-    # OCR
-    # ======================================
-
-    if extract_clicked:
-
-        with st.spinner("Extracting message text..."):
-
-            try:
-
-                extracted = extract_text(image)
-
-                st.session_state.extracted_text = extracted
-                st.session_state.prediction = None
-
-            except Exception as error:
-
-                st.error(f"OCR Error: {error}")
-
-    # ======================================
-    # RIGHT PANEL
-    # ======================================
-
-    with right:
-
-        st.markdown("""
-        <div class="panel">
-
-            <div class="panel-title">Extracted Message</div>
-
-            <div class="panel-subtitle">
-                Review and edit the extracted text before classification.
-            </div>
-
+for column, (label, value, style) in zip(st.columns(4), metrics):
+    with column:
+        render(f"""
+        <div class="metric">
+        <div class="metric-label">{label}</div>
+        <div class="metric-value {style}">{value}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
 
-        if st.session_state.extracted_text:
+st.write("")
 
-            editor_key = f"editor_{image_id}"
+left, right = st.columns([1, 1.25], gap="large")
+
+uploaded_file = None
+image_id = None
+
+with left:
+    with st.container(border=True, key="card_upload"):
+
+        card_title("1 · Upload screenshot", "PNG or JPG. The text is read automatically.")
+
+        uploaded_file = st.file_uploader(
+            "Screenshot",
+            type=["png", "jpg", "jpeg"],
+            key="uploader",
+            label_visibility="collapsed",
+        )
+
+        if uploaded_file is not None:
+
+            image_bytes = uploaded_file.getvalue()
+            image_id = hashlib.sha256(image_bytes).hexdigest()
+            image = Image.open(io.BytesIO(image_bytes))
+
+            if image_id != st.session_state.current_image_id:
+                st.session_state.current_image_id = image_id
+                st.session_state.prediction = None
+                st.session_state.extracted_text = ""
+                st.session_state.ocr_error = ""
+
+                with st.spinner("Reading the image..."):
+                    try:
+                        st.session_state.extracted_text = extract_text(image)
+                    except Exception as error:
+                        st.session_state.ocr_error = str(error)
+
+            st.image(image, width="stretch")
+            short_name = uploaded_file.name if len(uploaded_file.name) <= 32 else uploaded_file.name[:29] + "…"
+            st.caption(f"{short_name} · {image.width} × {image.height}px")
+
+        else:
+            st.session_state.current_image_id = None
+            st.session_state.extracted_text = ""
+            st.session_state.ocr_error = ""
+            st.session_state.prediction = None
+
+
+with right:
+    with st.container(border=True, key="card_review"):
+
+        card_title("2 · Review & analyze", "Fix any OCR mistake, then classify the message.")
+
+        if uploaded_file is None:
+            empty_state("📝", "The extracted text and the result will appear here")
+
+        else:
+            if st.session_state.ocr_error:
+                st.error(f"OCR error: {st.session_state.ocr_error}")
+            elif not st.session_state.extracted_text.strip():
+                st.warning(
+                    "No readable text was found. Try a clearer screenshot, "
+                    "or type the message below."
+                )
 
             edited_text = st.text_area(
-                "Message content",
+                "Message",
                 value=st.session_state.extracted_text,
-                height=220,
-                key=editor_key
+                height=170,
+                key=f"editor_{image_id}",
+                label_visibility="collapsed",
             )
 
-            analyze_clicked = st.button(
-                "Analyze Message →",
-                use_container_width=True,
-                type="primary"
-            )
-
-            # ==================================
-            # CLASSIFICATION
-            # ==================================
-
-            if analyze_clicked:
+            if st.button("Analyze message →", type="primary", width="stretch"):
 
                 if not edited_text.strip():
-
-                    st.warning("Please enter a message.")
-
+                    st.warning("The message is empty.")
                 else:
-
-                    with st.spinner("Analyzing message..."):
-
+                    with st.spinner("Analyzing..."):
                         try:
-
                             prediction = inference(edited_text)
 
                             st.session_state.prediction = prediction
-                            st.session_state.total_scans += 1
+                            st.session_state.history.append(
+                                {
+                                    "text": edited_text.strip().replace("\n", " "),
+                                    "label": prediction["label"].lower(),
+                                    "confidence": max(
+                                        0.0, min(float(prediction["confidence"]), 1.0)
+                                    ),
+                                }
+                            )
+                            st.rerun()
 
                         except Exception as error:
+                            st.error(f"Prediction error: {error}")
 
-                            st.error(f"Prediction Error: {error}")
+            result = st.session_state.prediction
 
-        else:
+            if result:
 
-            st.info(
-                "Upload a screenshot and click Extract Message Text "
-                "to see the extracted content here."
-            )
+                label = result["label"].lower()
+                confidence = max(0.0, min(float(result["confidence"]), 1.0))
+                percent = confidence * 100
 
+                if label == "spam":
+                    title = "🚨 SPAM DETECTED"
+                    text = "Suspicious message. Do not click any link or reply."
+                else:
+                    title = "✓ HAM MESSAGE"
+                    text = "This message looks normal."
 
-# ==========================================
-# DETECTION RESULTS
-# ==========================================
+                render(f"""
+                <div class="verdict {label}">
+                <div>
+                <div class="verdict-title">{title}</div>
+                <div class="verdict-text">{text}</div>
+                </div>
+                <div class="v-conf">
+                <div class="conf-value">{percent:.1f}%</div>
+                <div class="bar"><div class="bar-fill {label}" style="width:{percent:.1f}%"></div></div>
+                <div class="conf-note">Model confidence</div>
+                </div>
+                </div>
+                """)
 
-if st.session_state.prediction:
+                top_words = result.get("top_words", [])
 
-    result = st.session_state.prediction
-
-    label = result["label"].lower()
-
-    confidence = float(result["confidence"])
-    confidence = max(0.0, min(confidence, 1.0))
-
-    st.divider()
-
-    st.markdown("### Detection Results")
-
-    result_left, result_right = st.columns([1.2, 1])
-
-    with result_left:
-
-        if label == "spam":
-
-            st.markdown("""
-            <div class="spam-result">
-                <h2>🚨 SPAM DETECTED</h2>
-                <p style="color:#FCA5A5;">
-                    This message has been classified as suspicious.
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-        else:
-
-            st.markdown("""
-            <div class="ham-result">
-                <h2>✓ HAM MESSAGE</h2>
-                <p style="color:#86EFAC;">
-                    This message has been classified as normal.
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with result_right:
-
-        st.markdown("""
-        <div class="panel">
-            <div class="panel-title">Model Confidence</div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        st.markdown(
-            f"<h1>{confidence * 100:.2f}%</h1>",
-            unsafe_allow_html=True
-        )
-
-        st.progress(confidence)
-
-        st.caption("Prediction confidence, not overall model accuracy.")
-
-
-    # ======================================
-    # IMPORTANT WORDS
-    # ======================================
-
-    top_words = result.get("top_words", [])
-
-    if top_words:
-
-        st.write("")
-
-        st.markdown("### Important Words")
-
-        words_html = ""
-
-        for word, score in top_words:
-
-            words_html += (
-                f'<span class="word-tag">'
-                f'{word} · {score}'
-                f'</span>'
-            )
-
-        st.markdown(
-            words_html,
-            unsafe_allow_html=True
-        )
-
-
-# ==========================================
-# NEW ANALYSIS
-# ==========================================
-
-st.divider()
-
-if uploaded_file is not None:
-
-    if st.button("＋ Start New Analysis", use_container_width=True):
-
-        st.session_state.upload_version += 1
-        st.session_state.current_image_id = None
-        st.session_state.extracted_text = ""
-        st.session_state.prediction = None
-
-        st.rerun()
-
-
-# ==========================================
-# FOOTER
-# ==========================================
-
-st.markdown("""
-<div class="footer">
-    SPAMGUARD · AI MESSAGE DETECTION SYSTEM
-    <br><br>
-    Built with Python · OCR · NLP · Machine Learning
-</div>
-""", unsafe_allow_html=True)
+                if top_words:
+                    tags = "".join(
+                        f'<span class="tag">{html.escape(str(word))} · {score}</span>'
+                        for word, score in top_words
+                    )
+                    render(f"""
+                    <div class="words-label">WORDS THAT INFLUENCED THE DECISION</div>
+                    <div>{tags}</div>
+                    """)
