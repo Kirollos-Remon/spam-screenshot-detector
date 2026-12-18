@@ -4,11 +4,7 @@ Upload a screenshot of a text message and find out if it is **spam** or **ham** 
 
 The app reads the text from the image with OCR, cleans it, and classifies it with a Machine Learning model. It shows the result with a confidence score and the words that influenced the decision.
 
-**Live demo:** _add the Streamlit Cloud link here_
-
-```text
-Screenshot → OpenCV preprocessing → OCR (Tesseract) → Text cleaning → TF-IDF + Logistic Regression → Spam / Ham + Confidence
-```
+**Live demo:** [spam-screenshot-detector.streamlit.app](https://spam-screenshot-detector.streamlit.app/)
 
 ## Features
 
