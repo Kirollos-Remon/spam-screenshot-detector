@@ -1,110 +1,116 @@
-# Spam Screenshot Detector
+# 🛡️ Spam Screenshot Detector
 
-## 1. Project Overview
+Upload a screenshot of a text message and find out if it is **spam** or **ham** (a normal message).
 
-Spam Screenshot Detector is an AI-based project that detects spam messages directly from screenshots.
+The app reads the text from the image with OCR, cleans it, and classifies it with a Machine Learning model. It shows the result with a confidence score and the words that influenced the decision.
 
-Instead of copying and pasting a message, the user uploads a screenshot. The system extracts the text with OCR, cleans it, and classifies it as **Spam** or **Ham** using a Machine Learning model, with a confidence score and the most influential words.
+**Live demo:** _add the Streamlit Cloud link here_
 
 ```text
-Screenshot -> OpenCV preprocessing -> OCR (Tesseract) -> Text cleaning -> TF-IDF + Model -> Spam / Ham + Confidence
+Screenshot → OpenCV preprocessing → OCR (Tesseract) → Text cleaning → TF-IDF + Logistic Regression → Spam / Ham + Confidence
 ```
 
-**Demo:** _(add the Streamlit Cloud link here if deployed)_
+## Features
 
-## 2. Dataset
+- Upload a PNG or JPG screenshot of an SMS or chat message.
+- Automatic text extraction with Tesseract OCR, including dark-mode screenshots.
+- The extracted text is editable, so OCR mistakes can be fixed before classification.
+- Spam / Ham verdict with a confidence score.
+- The most influential words behind the prediction.
+- A dashboard with counters and a list of recent scans.
 
-UCI SMS Spam Collection: _(add the link here)_
+## How It Works
 
-## 3. Project Structure
+1. **Image preprocessing (OpenCV):** the notification bar and conversation header are cropped, the image is converted to grayscale, small images are upscaled, dark-mode images are inverted, and Otsu thresholding is applied.
+2. **OCR (Tesseract via pytesseract):** extracts the message text, then removes common phone UI text such as timestamps.
+3. **Text cleaning:** lowercase, links and long numbers replaced with `URL` and `NUMBER`, contractions expanded, emojis converted to words, stop words removed, and lemmatization.
+4. **Classification:** a TF-IDF vectorizer followed by a Logistic Regression classifier, saved as one scikit-learn pipeline.
+
+## Dataset
+
+[UCI SMS Spam Collection](https://archive.ics.uci.edu/dataset/228/sms+spam+collection): 5,572 messages (4,825 ham and 747 spam). After removing duplicates, 5,169 messages remain (4,516 ham and 653 spam). The data was split 80/20 with stratification.
+
+## Model Results
+
+The model was trained with Logistic Regression (`class_weight="balanced"`) and tuned with GridSearchCV and stratified cross-validation. Because the data is imbalanced, the spam F1-score was used to compare models and cleaning options, not accuracy.
+
+Results on the test set (1,034 messages):
+
+| Class | Precision | Recall | F1-score |
+|-------|-----------|--------|----------|
+| Ham   | 0.99 | 0.99 | 0.99 |
+| Spam  | 0.92 | 0.93 | 0.92 |
+
+Overall accuracy is 0.98. The confusion matrix shows 892 ham and 122 spam messages classified correctly, 11 ham messages flagged as spam, and 9 spam messages missed.
+
+A Multinomial Naive Bayes baseline reached a spam F1-score of 0.84, so Logistic Regression was selected.
+
+## Tech Stack
+
+Python · Streamlit · scikit-learn · NLTK · OpenCV · Tesseract OCR (pytesseract) · Pandas · NumPy · Matplotlib · Seaborn
+
+## Project Structure
 
 ```text
 spam-screenshot-detector/
-│
-├── app.py                  # Streamlit app (Person B)
-├── ocr.py                  # OCR: extract_text(image) (Person B)
-├── requirements.txt        # (Person B)
-├── packages.txt            # tesseract-ocr (Person B)
-│
-├── sample_images/          # test screenshots + CSV ground truth (Person B)
-│
+├── app.py                      Streamlit app
+├── ocr.py                      OCR: extract_text(image)
+├── requirements.txt            Python libraries
+├── packages.txt                System packages for Streamlit Cloud (tesseract-ocr)
+├── sample_images/              Test screenshots and dataset_mapping.csv (original message text)
 ├── notebooks/
-│   └── spam_detection.ipynb   # (Person A)
-│
+│   └── spam_detection.ipynb    Data analysis, preprocessing, model building, evaluation, export
 ├── model/
-│   ├── __init__.py
-│   ├── preprocess.py       # clean_text(text) (Person A)
-│   ├── predict.py          # inference(text) (Person A)
-│   └── spam_model.pkl      # exported Pipeline (Person A)
-│
-├── README.md
-├── README_NLP.md           # Person A steps (lives on feature/nlp)
-├── README_OCR_APP.md       # Person B steps (lives on feature/ocr-app)
+│   ├── preprocess.py           clean_text(text)
+│   ├── predict.py              inference(text)
+│   └── spam_model.pkl          Trained pipeline (TF-IDF + Logistic Regression)
 ├── CONTRIBUTIONS.md
-└── .gitignore
+└── README.md
 ```
 
-## 4. Team Responsibilities
+## Run Locally
 
-### Abdallah Roshdy — NLP & Machine Learning
-Dataset, EDA, text preprocessing, feature extraction, model training and evaluation, exporting the model, `clean_text` and `inference`.
-Branch: `feature/nlp`. See `README_NLP.md`.
-
-### Kirollos Remon — OCR & Application
-Screenshots set, image preprocessing, OCR, Streamlit app, integration with the model, deployment.
-Branch: `feature/ocr-app`. See `README_OCR_APP.md`.
-
-## 5. Shared Contract (names must not change)
-
-| Function | File | Input | Output |
-|----------|------|-------|--------|
-| `extract_text(image)` | `ocr.py` | PIL image | `str` (empty if no text) |
-| `clean_text(text)` | `model/preprocess.py` | `str` | `str` |
-| `inference(text)` | `model/predict.py` | `str` | `{"label": "spam"/"ham", "confidence": float, "top_words": [(word, weight), ...]}` |
-
-Model file: `model/spam_model.pkl` (one Pipeline: TF-IDF + model).
-
-## 6. Development Workflow
-
-1. `main` is the stable version. **No direct development on `main`.**
-2. Each member works only on their own branch and only on their own files.
-3. Shared files (`README.md`, `CONTRIBUTIONS.md`, `.gitignore`) are NOT edited on feature branches. They are updated once on `main` at the end.
-4. Do not rename or move files in the structure without telling the other member.
-5. New libraries: Person A sends them to Person B, who adds them to `requirements.txt` (same `scikit-learn` version for both).
-6. Until the model is ready, the app uses a temporary dummy `inference` with the same output format.
-7. When a part is ready: open a Pull Request into `main`, and the other member reviews it.
-
-## 7. How to Run Locally
+**1. Clone the repository and install the libraries**
 
 ```bash
 git clone https://github.com/Kirollos-Remon/spam-screenshot-detector
 cd spam-screenshot-detector
+python -m venv venv
+venv\Scripts\activate
 pip install -r requirements.txt
-# Install Tesseract OCR on your machine (Windows installer / apt install tesseract-ocr)
+```
+
+On macOS or Linux, activate the environment with `source venv/bin/activate`.
+
+**2. Install Tesseract OCR** (it is a program, not a Python library)
+
+- **Windows:** download the installer from the [UB Mannheim Tesseract page](https://github.com/UB-Mannheim/tesseract/wiki) and install it.
+- **Ubuntu / Debian:** `sudo apt install tesseract-ocr`
+- **macOS:** `brew install tesseract`
+
+If the app says Tesseract was not found, add its folder to your `PATH`, or set the full path in the `TESSERACT_CMD` environment variable, for example `C:\Program Files\Tesseract-OCR\tesseract.exe`.
+
+**3. Start the app**
+
+```bash
 streamlit run app.py
 ```
 
-## 8. Final Project Checklist
+The NLTK data needed for text cleaning is downloaded automatically on the first run.
 
-- [ ] Notebook runs from the first cell to the last without errors, with the 7 sections in order.
-- [ ] Model is evaluated with Precision, Recall, F1 and Confusion Matrix, with justification.
-- [ ] `spam_model.pkl`, `preprocess.py` and `predict.py` are ready and tested.
-- [ ] OCR works on 30 to 50 screenshots and its quality is measured.
-- [ ] Streamlit app works (upload, editable text, result, confidence, top words).
-- [ ] OCR and the model are integrated and tested together.
-- [ ] Model accuracy on original text vs text after OCR is compared and explained.
-- [ ] `requirements.txt` and `packages.txt` (`tesseract-ocr`) are correct.
-- [ ] Screenshots in the repo contain no personal data.
-- [ ] Repo is public, README is complete, `CONTRIBUTIONS.md` is filled.
-- [ ] (Bonus) App is deployed on Streamlit Cloud and the link is in the README.
-- [ ] All completed work is merged into `main`.
+## Deployment
 
-## 9. Final Stage
+The app can be deployed on [Streamlit Cloud](https://streamlit.io/cloud): connect this repository and set `app.py` as the entry point. The `packages.txt` file installs Tesseract on the server.
 
-1. Final testing of the entire application.
-2. Fix remaining bugs and integration issues.
-3. Fill `README.md` (demo link, dataset link) and `CONTRIBUTIONS.md`.
-4. Clean up unnecessary files.
-5. Make sure `main` contains the final working version.
+## Limitations
 
-**Project Goal:** Build a complete AI-powered system that detects spam messages directly from screenshots using OCR and Machine Learning.
+- The model was trained on English messages only.
+- OCR quality depends on the screenshot. Blurry or very small images may produce wrong text, which is why the extracted text can be edited.
+- The model gives a prediction, not a guarantee. Always be careful with unknown links and senders.
+
+## Team
+
+- **Abdallah Roshdy:** NLP and Machine Learning
+- **Kirollos Remon:** OCR and Application
+
+See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for details.
