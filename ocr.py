@@ -8,8 +8,6 @@ import re
 
 
 
-# Use a custom Tesseract path only if provided.
-# Otherwise, Tesseract will be detected through PATH.
 tesseract_path = os.getenv("TESSERACT_CMD")
 
 if tesseract_path:
@@ -29,11 +27,9 @@ def clean_ocr_text(text: str) -> str:
         if not line:
             continue
 
-        # Remove time formats such as 9:41 AM or 10:32 PM
         if re.fullmatch(r"\d{1,2}:\d{2}\s*(AM|PM)?", line, re.IGNORECASE):
             continue
 
-        # Remove message input field
         if re.search(r"\+\s*Text Message", line, re.IGNORECASE):
             continue
 
@@ -54,7 +50,6 @@ def preprocess_image(image: Image.Image) -> np.ndarray:
 
     gray = cv2.cvtColor(image_np, cv2.COLOR_RGB2GRAY)
 
-    # Upscale small screenshots
     height, width = gray.shape
 
     if width < 1200:
@@ -66,11 +61,9 @@ def preprocess_image(image: Image.Image) -> np.ndarray:
             interpolation=cv2.INTER_CUBIC
         )
 
-    # Handle dark-mode screenshots
     if np.mean(gray) < 127:
         gray = cv2.bitwise_not(gray)
 
-    # Apply Otsu thresholding
     processed = cv2.threshold(
         gray,
         0,
@@ -92,7 +85,6 @@ def extract_text(image: Image.Image) -> str:
 
     width, height = image.size
 
-    # Remove notification bar and conversation header
     left = 0
     top = int(height * 0.20)
     right = width
