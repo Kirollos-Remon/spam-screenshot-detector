@@ -10,7 +10,6 @@ _PIPELINE = joblib.load(_MODEL_PATH)
 
 
 def inference(text: str) -> dict:
-    """Return the predicted label, confidence, and words supporting it."""
     cleaned = clean_text(text)
 
     classifier = _PIPELINE.named_steps["classifier"]

@@ -14,10 +14,6 @@ if tesseract_path:
     pytesseract.pytesseract.tesseract_cmd = tesseract_path
 
 def clean_ocr_text(text: str) -> str:
-    """
-    Remove common mobile UI text from OCR output.
-    """
-
     lines = text.splitlines()
     cleaned_lines = []
 
@@ -40,10 +36,6 @@ def clean_ocr_text(text: str) -> str:
 
 
 def preprocess_image(image: Image.Image) -> np.ndarray:
-    """
-    Prepare a screenshot for OCR.
-    """
-
     image = ImageOps.exif_transpose(image).convert("RGB")
 
     image_np = np.array(image)
@@ -76,11 +68,6 @@ def preprocess_image(image: Image.Image) -> np.ndarray:
 
 
 def extract_text(image: Image.Image) -> str:
-    """
-    Extract message content while ignoring the notification
-    bar and conversation header.
-    """
-
     image = ImageOps.exif_transpose(image).convert("RGB")
 
     width, height = image.size

@@ -15,7 +15,6 @@ _LEMMATIZER = WordNetLemmatizer()
 
 
 def clean_text(text: str, *, remove_stopwords: bool = True, lemmatize: bool = True) -> str:
-    """Normalize one message; defaults are shared by training and inference."""
     if not isinstance(text, str):
         raise TypeError("text must be a string")
 
